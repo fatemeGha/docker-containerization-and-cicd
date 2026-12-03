@@ -13,7 +13,7 @@ port is reachable. serve() must use the host it is given.
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-
+import json
 from app.queue import join, take
 
 
@@ -42,12 +42,18 @@ def serve(host: str, port: int, data_dir: str) -> None:
             if self.path == "/join":
                 try:
                     content_length = int(self.headers.get("Content-Length", "0"))
-                    name = self.rfile.read(content_length).decode("utf-8")
+                    body = self.rfile.read(content_length).decode("utf-8")
+
+                    data = json.loads(body)
+                    name = data["name"]
+
+                    if not isinstance(name, str):
+                        raise ValueError("Name must be a string")
 
                     ticket = join(queue_file, name)
                     self.send_text(200, str(ticket))
 
-                except (ValueError, UnicodeDecodeError):
+                except (ValueError, KeyError, TypeError, UnicodeDecodeError):
                     self.send_text(400, "Invalid name")
 
             elif self.path == "/next":
@@ -56,7 +62,7 @@ def serve(host: str, port: int, data_dir: str) -> None:
                     self.send_text(200, name)
 
                 except LookupError:
-                    self.send_text(404, "Queue is empty")
+                    self.send_text(404, "empty")
 
             else:
                 self.send_text(404, "Not Found")
