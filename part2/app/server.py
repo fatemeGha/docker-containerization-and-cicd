@@ -10,10 +10,11 @@ Listen on PORT (default 8000). The queue file is DATA_DIR/queue.txt
 port is reachable. serve() must use the host it is given.
 """
 
+import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-import json
+
 from app.queue import join, take
 
 
@@ -48,7 +49,7 @@ def serve(host: str, port: int, data_dir: str) -> None:
                     name = data["name"]
 
                     if not isinstance(name, str):
-                        raise ValueError("Name must be a string")
+                        raise TypeError("Name must be a string")
 
                     ticket = join(queue_file, name)
                     self.send_text(200, str(ticket))
