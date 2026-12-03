@@ -11,11 +11,63 @@ port is reachable. serve() must use the host it is given.
 """
 
 import os
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from app.queue import join, take
 
 
 def serve(host: str, port: int, data_dir: str) -> None:
-    """Listen until the process is stopped. Use join and take from app.queue."""
-    raise NotImplementedError("TODO: serve the queue API")
+    queue_file = Path(data_dir) / "queue.txt"
+    queue_file.parent.mkdir(parents=True, exist_ok=True)
+
+    class QueueHandler(BaseHTTPRequestHandler):
+
+        def send_text(self, status: int, message: str) -> None:
+            body = message.encode("utf-8")
+
+            self.send_response(status)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self) -> None:
+            if self.path == "/health":
+                self.send_text(200, "ok")
+            else:
+                self.send_text(404, "Not Found")
+
+        def do_POST(self) -> None:
+            if self.path == "/join":
+                try:
+                    content_length = int(self.headers.get("Content-Length", "0"))
+                    name = self.rfile.read(content_length).decode("utf-8")
+
+                    ticket = join(queue_file, name)
+                    self.send_text(200, str(ticket))
+
+                except (ValueError, UnicodeDecodeError):
+                    self.send_text(400, "Invalid name")
+
+            elif self.path == "/next":
+                try:
+                    name = take(queue_file)
+                    self.send_text(200, name)
+
+                except LookupError:
+                    self.send_text(404, "Queue is empty")
+
+            else:
+                self.send_text(404, "Not Found")
+
+    server = ThreadingHTTPServer((host, port), QueueHandler)
+    print(f"Server listening on {host}:{port}")
+
+    try:
+        server.serve_forever()
+    finally:
+        server.server_close()
 
 
 def main() -> None:
